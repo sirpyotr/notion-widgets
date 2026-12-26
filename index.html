@@ -41,7 +41,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--button);outline
 .detail{color:var(--muted);font-size:14px;margin-top:8px}
 .error{color:var(--error)}
 </style>
-<script type="text/javascript" nonce="f3f9018ebe9040b3880f707ef47" src="//local.adguard.org?ts=1798297322319&amp;type=content-script&amp;dmn=chatgpt.com&amp;url=https%3A%2F%2Fchatgpt.com%2Fbackend-api%2Festuary%2Fcontent%3Fid%3Dfile_00000000e08091f4aa0390d6fffe7ebd%26fn%3Ddice-roller.html%26cd%3Dattachment%26ts%3D499527%26p%3Dfs%26cid%3D1%26sig%3D038badac003eb9607c75b324cab4968ac34efaeb0ee06364758ce4b82c60724e%26v%3D0&amp;app=chrome.exe&amp;css=2&amp;js=1&amp;rel=1&amp;rji=1&amp;sbe=1&amp;stealth=1&amp;st-dnt"></script><script type="text/javascript" nonce="f3f9018ebe9040b3880f707ef47" src="//local.adguard.org?ts=1798297322319&amp;name=AdGuard%20Assistant&amp;ust=Y2hhdGdwdC5jb20ATiDj1XajtDAKTFZwtsk--Q.4IMEWbkA2oNylmFIhEOBKw&amp;type=user-script"></script></head>
+<script type="text/javascript" nonce="f3f9018ebe9040b3880f707ef47" src="//local.adguard.org?ts=1798297322319&amp;type=content-script&amp;dmn=chatgpt.com&amp;url=https%3A%2F%2Fchatgpt.com%2Fbackend-api%2Festuary%2Fcontent%3Fid%3Dfile_000000002b2091f4bc4c75f0334ef2c2%26fn%3Ddice-roller.html%26cd%3Dattachment%26ts%3D499527%26p%3Dfs%26cid%3D1%26sig%3Db82daea3b0d0d429fe6782568c2253315bc6d5184a23df9996353da2b5a9fef4%26v%3D0&amp;app=chrome.exe&amp;css=2&amp;js=1&amp;rel=1&amp;rji=1&amp;sbe=1&amp;stealth=1&amp;st-dnt"></script><script type="text/javascript" nonce="f3f9018ebe9040b3880f707ef47" src="//local.adguard.org?ts=1798297322319&amp;name=AdGuard%20Assistant&amp;ust=Y2hhdGdwdC5jb20ATiDj1XajtDAKTFZwtsk--Q.4IMEWbkA2oNylmFIhEOBKw&amp;type=user-script"></script></head>
 <body>
 <main>
 <h1>Dice roller</h1>
@@ -79,9 +79,23 @@ function parseDice(expression) {
   }
   return {count, sides, modifier, clean};
 }
-function rollDice(expression, random = Math.random) {
+function rollDie(sides, randomSource = globalThis.crypto) {
+  if (!randomSource || typeof randomSource.getRandomValues !== "function") {
+    throw new Error("Secure random numbers are unavailable in this browser.");
+  }
+  const range = 2 ** 32;
+  // Reject the incomplete final interval to give every face exactly equal probability.
+  const limit = range - (range % sides);
+  const buffer = new Uint32Array(1);
+  do {
+    randomSource.getRandomValues(buffer);
+  } while (buffer[0] >= limit);
+  return (buffer[0] % sides) + 1;
+}
+
+function rollDice(expression, randomSource = globalThis.crypto) {
   const {count, sides, modifier} = parseDice(expression);
-  const rolls = Array.from({length: count}, () => Math.floor(random() * sides) + 1);
+  const rolls = Array.from({length: count}, () => rollDie(sides, randomSource));
   const total = rolls.reduce((sum, roll) => sum + roll, modifier);
   const breakdown = rolls.join(" + ") + (modifier > 0 ? " + " + modifier : modifier < 0 ? " − " + Math.abs(modifier) : "");
   return {total, breakdown};
