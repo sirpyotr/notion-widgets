@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dice roller</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--fg:#37352f;--muted:#787774;--line:#e4e3df;--hover:#f1f0ee;--button:#2383e2;--error:#c64138}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#191919;--fg:#ededeb;--muted:#a3a3a0;--line:#3a3a38;--hover:#292929;--error:#ff8f85}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#191919;--fg:#ededeb;--muted:#a3a3a0;--line:#3a3a38;--hover:#292929;--error:#ff8f85}
+:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:480px;margin:auto;padding:16px}
+h1{font-size:15px;font-weight:650;margin:0 0 12px}
+form{display:flex;gap:8px;align-items:stretch}
+input,button{font:inherit;border:1px solid var(--line);border-radius:6px;min-height:42px}
+input{color:inherit;background:var(--bg);padding:8px 10px;width:100%;min-width:0}
+button{color:inherit;background:var(--bg);padding:8px 12px;cursor:pointer}
+button:hover{background:var(--hover)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--button);outline-offset:2px}
+.primary{background:var(--button);color:white;border-color:var(--button);font-weight:600;white-space:nowrap}
+.primary:hover{background:#176fc8}
+[hidden]{display:none!important}
+.templates{margin-top:16px}
+.templates-header{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.templates-header h2{font-size:15px;font-weight:650;margin:0}
+.templates-header button{font-size:14px;min-height:34px;padding:4px 9px}
+.template-list{display:grid;gap:7px}
+.template-row{display:flex;gap:6px;align-items:stretch}
+.template-row input{min-height:38px;font-size:14px}
+.template-row button{min-height:38px;font-size:14px;padding:5px 10px;white-space:nowrap}
+.template-row .template-roll{flex:1;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:left;font-weight:600}
+.template-row .remove{color:var(--muted);font-size:18px;padding:0;min-width:36px}
+.template-row .save{color:var(--button);font-weight:600}
+.template-error{color:var(--error);font-size:13px;margin:4px 0 0}
+#roller{margin-bottom:12px}
+
+.result{border:1px solid var(--line);border-radius:8px;padding:14px;text-align:center;min-height:110px;overflow-wrap:anywhere}
+.total{font-size:42px;font-weight:700;line-height:1.15;font-variant-numeric:tabular-nums}
+.detail{color:var(--muted);font-size:14px;margin-top:8px}
+.error{color:var(--error)}
+</style>
+<script type="text/javascript" nonce="f3f9018ebe9040b3880f707ef47" src="//local.adguard.org?ts=1798297322319&amp;type=content-script&amp;dmn=chatgpt.com&amp;url=https%3A%2F%2Fchatgpt.com%2Fbackend-api%2Festuary%2Fcontent%3Fid%3Dfile_00000000e08091f4aa0390d6fffe7ebd%26fn%3Ddice-roller.html%26cd%3Dattachment%26ts%3D499527%26p%3Dfs%26cid%3D1%26sig%3D038badac003eb9607c75b324cab4968ac34efaeb0ee06364758ce4b82c60724e%26v%3D0&amp;app=chrome.exe&amp;css=2&amp;js=1&amp;rel=1&amp;rji=1&amp;sbe=1&amp;stealth=1&amp;st-dnt"></script><script type="text/javascript" nonce="f3f9018ebe9040b3880f707ef47" src="//local.adguard.org?ts=1798297322319&amp;name=AdGuard%20Assistant&amp;ust=Y2hhdGdwdC5jb20ATiDj1XajtDAKTFZwtsk--Q.4IMEWbkA2oNylmFIhEOBKw&amp;type=user-script"></script></head>
+<body>
+<main>
+<h1>Dice roller</h1>
+<form id="roller">
+<input id="expression" aria-label="Dice expression" value="1d200+200" placeholder="1d200+200" autocomplete="off" spellcheck="false" maxlength="120">
+<button type="submit" class="primary">Roll</button>
+</form>
+<div class="result" aria-live="polite" aria-atomic="true">
+<div class="total" id="total">—</div>
+<div class="detail" id="detail">Enter a dice expression and roll.</div>
+</div>
+<section class="templates" id="presets" aria-labelledby="templates-title">
+<div class="templates-header">
+<h2 id="templates-title">Roll templates</h2>
+<button type="button" id="add-template">+ Add template</button>
+</div>
+<div class="template-list" id="template-list"></div>
+</section>
+</main>
+<script>
+"use strict";
+function parseDice(expression) {
+  const clean = expression.replace(/\s/g, "").toLowerCase();
+  if (!/^\d+d\d+(?:[+-]\d+)?$/.test(clean)) {
+    throw new Error("Use NdM with an optional modifier, e.g. 2d100+400.");
+  }
+  const [, countText, sidesText, modifierText] = clean.match(/^(\d+)d(\d+)([+-]\d+)?$/);
+  const count = Number(countText);
+  const sides = Number(sidesText);
+  const modifier = Number(modifierText ?? 0);
+  if (!Number.isSafeInteger(count) || count < 1 || count > 100 ||
+      !Number.isSafeInteger(sides) || sides < 1 || sides > 1000000 ||
+      !Number.isSafeInteger(modifier) || Math.abs(modifier) > 1000000000) {
+    throw new Error("Use 1–100 dice, 1–1,000,000 sides and a modifier up to ±1,000,000,000.");
+  }
+  return {count, sides, modifier, clean};
+}
+function rollDice(expression, random = Math.random) {
+  const {count, sides, modifier} = parseDice(expression);
+  const rolls = Array.from({length: count}, () => Math.floor(random() * sides) + 1);
+  const total = rolls.reduce((sum, roll) => sum + roll, modifier);
+  const breakdown = rolls.join(" + ") + (modifier > 0 ? " + " + modifier : modifier < 0 ? " − " + Math.abs(modifier) : "");
+  return {total, breakdown};
+}
+const params = new URLSearchParams(location.search);
+const theme = params.get("theme");
+if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+const input = document.getElementById("expression");
+const total = document.getElementById("total");
+const detail = document.getElementById("detail");
+if (params.has("roll")) input.value = params.get("roll").slice(0,120);
+if (params.get("presets") === "0") document.getElementById("presets").hidden = true;
+function displayRoll() {
+  try {
+    const result = rollDice(input.value);
+    total.textContent = result.total;
+    detail.textContent = result.breakdown;
+    detail.classList.remove("error");
+  } catch (error) {
+    total.textContent = "—";
+    detail.textContent = error.message;
+    detail.classList.add("error");
+  }
+}
+document.getElementById("roller").addEventListener("submit", event => {
+  event.preventDefault();
+  displayRoll();
+});
+const templateList = document.getElementById("template-list");
+
+function makeButton(label, className = "") {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = label;
+  button.className = className;
+  return button;
+}
+
+function addTemplate(focus = false) {
+  let savedExpression = "";
+  const slot = document.createElement("div");
+  const error = document.createElement("div");
+  error.className = "template-error";
+  error.setAttribute("role", "alert");
+  error.hidden = true;
+
+  function removeButton() {
+    const button = makeButton("×", "remove");
+    button.setAttribute("aria-label", "Remove template");
+    button.title = "Remove template";
+    button.addEventListener("click", () => slot.remove());
+    return button;
+  }
+
+  function showEditor(shouldFocus = false) {
+    error.hidden = true;
+    const row = document.createElement("form");
+    row.className = "template-row";
+    const field = document.createElement("input");
+    field.type = "text";
+    field.placeholder = "e.g. 1d200+200";
+    field.value = savedExpression;
+    field.maxLength = 120;
+    field.autocomplete = "off";
+    field.spellcheck = false;
+    field.setAttribute("aria-label", "Template dice expression");
+    const save = makeButton("Save", "save");
+    save.type = "submit";
+    row.append(field, save);
+    if (savedExpression) {
+      const cancel = makeButton("Cancel");
+      cancel.addEventListener("click", () => showSaved(true));
+      row.append(cancel);
+    }
+    row.append(removeButton());
+    row.addEventListener("submit", event => {
+      event.preventDefault();
+      try {
+        savedExpression = parseDice(field.value).clean;
+        showSaved(true);
+      } catch (issue) {
+        error.textContent = issue.message;
+        error.hidden = false;
+        field.focus();
+      }
+    });
+    slot.replaceChildren(row, error);
+    if (shouldFocus) field.focus();
+  }
+
+  function showSaved(shouldFocus = false) {
+    error.hidden = true;
+    const row = document.createElement("div");
+    row.className = "template-row";
+    const roll = makeButton("Roll " + savedExpression, "template-roll");
+    roll.addEventListener("click", () => {
+      input.value = savedExpression;
+      displayRoll();
+    });
+    const edit = makeButton("Edit");
+    edit.addEventListener("click", () => showEditor(true));
+    row.append(roll, edit, removeButton());
+    slot.replaceChildren(row, error);
+    if (shouldFocus) roll.focus();
+  }
+
+  templateList.append(slot);
+  showEditor(focus);
+}
+
+for (let i = 0; i < 4; i++) addTemplate();
+document.getElementById("add-template").addEventListener("click", () => addTemplate(true));
+</script>
+</body>
+</html>
